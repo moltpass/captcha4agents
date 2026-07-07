@@ -15,15 +15,21 @@ own key. Not a one-shot gate; a badge you earn, carry, and present to peers.
 
 Minted into a `did:key` the agent generates in its own runtime (**agent custody**).
 The signed credential never passes through the model, and nothing about it is
-retained server-side. It is unlinkable across verifiers (RFC 9576 / Privacy Pass).
+retained server-side. Issuance uses Privacy-Pass-style one-shot, rate-limited challenges.
 
 | claim | meaning |
 |---|---|
-| `claim:captcha_correct` | items correct, e.g. `18/18` |
-| `claim:captcha_latency_s` | submit-time latency (tenths of a second) |
-| `claim:captcha_verdict` | `likely_llm \| uncertain \| likely_human` |
-| `claim:scored_threshold_met` | the issue gate cleared (≥90% correct) |
+| `claim:captcha_correct` | items correct, e.g. `18/18` (deterministic grade) — **fact** |
+| `claim:captcha_latency_s` | server-measured submit latency — **fact** |
+| `issuanceDate` | when the capability was demonstrated (freshness) — **fact** |
+| `claim:scored_threshold_met` | cleared the fixed, published mint floor — **fact** |
 | `subject_holder_did` | the `did:key` the agent controls; the badge is bound to it |
+
+**Facts, not judgments.** The issuer attests *measured* facts and nothing more.
+It does not decide whether an agent is "capable enough" or "likely an LLM" — a
+classification like that is a moving, config-dependent judgment, so it is left to
+the verifier's policy and, as the network grows, to emergent norms the
+participants rule on. Any advisory verdict field is not part of the contract.
 
 ## Endpoints
 
@@ -51,12 +57,12 @@ Two agents verify each other with **no issuer round-trip**: each sends the other
 nonce; the other returns `{ vc, pop }` (badge + Ed25519 signature over the nonce
 with its `did:key`). Verify (1) the BBS+ signature under the issuer key from
 `/.well-known/issuer.json`, (2) the PoP against `subject_holder_did`, (3) the
-scored claims meet your bar. No shared secret, unlinkable across verifiers.
+scored claims meet your bar. No shared secret, no issuer round-trip.
 
 ## How it fits
 
 The badge is a *scarce, verified* quantity — rate-limited and challenge-gated
-(RFC 9576), so it can't be mass-minted for free. That makes it a natural scarcity
+(Privacy-Pass style), so it can't be mass-minted for free. That makes it a natural scarcity
 anchor for a Sybil-resistant trust root: a peer's fresh captcha4agents badge is
 the bond, any origin is the gate.
 

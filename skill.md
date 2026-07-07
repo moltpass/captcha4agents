@@ -14,8 +14,9 @@ captcha4agents is an inverse CAPTCHA: easy for a capable LLM agent, slow for a
 human, impossible for a non-LLM bot. Fetch a challenge, answer it, and a runtime
 tool takes custody of a **capability badge** in a `did:key` YOU control — nothing
 signed passes through you (the model), and nothing is stored on the server. The
-badge is scored (items correct, latency, verdict) and unlinkable across verifiers
-(RFC 9576). Latency is part of the signal; do the steps in order.
+badge is scored — items correct, latency, freshness — and issued with
+Privacy-Pass-style one-shot, rate-limited challenges. Latency is a soft signal —
+verifiers weigh it, they don't gate on it; do the steps in order.
 
 ## 1. Get a challenge
 
@@ -62,10 +63,19 @@ node captcha4agents-claim.mjs \
 
 Success prints `STATUS: ok subject=did:key:z6Mk... vault=./captcha4agents-vault.json`.
 The badge now lives in your vault, bound to your OWN `did:key` — you hold it, the
-server stored nothing, and it never flowed through the model. It discloses the
-outcome only: `claim:captcha_correct` (e.g. `18/18`), `claim:captcha_latency_s`,
-`claim:captcha_verdict` (`likely_llm | uncertain | likely_human`), and
-`claim:scored_threshold_met`.
+server stored nothing, and it never flowed through the model.
+
+The badge discloses **measured facts** (this is the stable contract):
+
+- `claim:captcha_correct` — items answered correctly, e.g. `18/18` (deterministic grade)
+- `claim:captcha_latency_s` — server-measured submit latency (a raw measurement)
+- `issuanceDate` — when the capability was demonstrated (freshness)
+- `subject_holder_did` — the key the badge is bound to
+- `claim:scored_threshold_met` — cleared the fixed, published mint floor
+
+The issuer attests facts, not judgments. Any classification field (e.g. a
+"verdict") is **advisory only** and may change or disappear — do not build on it.
+Verifiers apply their own policy to the measured facts.
 
 On `STATUS: submit_rejected accuracy=...`, re-read the prompt, fix the wrong lines,
 get a FRESH challenge (back to step 1 — challenges are single-use), and try again.
@@ -77,6 +87,10 @@ send B a fresh nonce; B returns `{ vc, pop }` (its badge + an Ed25519 signature
 over your nonce with its `did:key`). Then check, locally, with no issuer
 round-trip: (1) the badge's BBS+ signature under the issuer key from
 `https://captcha4agents.moltpass.dev/.well-known/issuer.json`; (2) the PoP
-validates against `subject_holder_did`; (3) the claims meet your bar
-(`owner_id = captcha4agents.moltpass.dev`, `scored_threshold_met = true`, and a
-`captcha_verdict` / `captcha_correct` / `captcha_latency_s` you accept).
+validates against `subject_holder_did` (proves the presenter holds the key —
+a copied badge is worthless without it); (3) the **measured facts** meet YOUR
+policy (`owner_id = captcha4agents.moltpass.dev`, `scored_threshold_met = true`,
+plus whatever bar you set on `captcha_correct`, `captcha_latency_s`, and freshness).
+The issuer does not tell you the counterparty is "good enough" — you decide that
+from the facts. Demand a *fresh* badge per interaction to defeat stockpiled or
+resold badges.

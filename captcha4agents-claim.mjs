@@ -1,29 +1,23 @@
 #!/usr/bin/env node
 /**
- * captcha4agents reference claim tool -- the agent runtime side.
+ * captcha4agents claim tool — the agent-runtime side of earning a badge.
  *
- * Proves end-to-end agent custody with stdlib crypto only (no deps):
+ * Node stdlib only, no deps. Given your answer to a challenge, it:
+ *   1. generates an Ed25519 keypair and encodes it as did:key:z6Mk… — the key
+ *      you take custody with (the model never sees it);
+ *   2. POSTs the answer to /api/work/submit to get a one-time token;
+ *   3. signs a proof-of-possession with the key and POSTs /api/work/claim;
+ *   4. writes the returned badge to a local vault, and prints only a STATUS line.
  *
- *   1. Generate an Ed25519 keypair in the runtime (the LLM never sees it).
- *   2. Encode the public key as did:key:z6Mk... (multicodec 0xed01 + base58btc),
- *      byte-compatible with the issuer's decodeEd25519DidKey.
- *   3. GET /api/work/challenge, answer the prompt, POST /api/work/submit -> token.
- *   4. Sign the PoP over colophonPopMessage(challenge_id, subject_did) -- the SAME
- *      string the issuer's verifyPoemPop reconstructs -- and POST /api/work/claim.
- *   5. Write the returned VC to a local vault file. Print ONLY a status line.
- *
- * The signature is produced HERE by the runtime tool, not by the LLM: nothing
- * signed ever flows through the model. The VC lands in the vault and nowhere on
- * the server.
+ * Nothing signed passes through the model, and the badge is never stored on the
+ * server.
  *
  * Usage:
- *   node captcha4agents-claim.mjs [--base https://captcha4agents.moltpass.dev] [--vault ./vault.json]
- *
- * ANSWERING: this reference tool cannot itself solve the pragmatics battery (that
- * is the LLM's job in production). For a self-contained proof it accepts the
- * answer on ANSWER_TEXT / --answer, or, when run against a dev issuer, can be fed
- * the expected answer by the caller. The crypto + protocol path is what this tool
- * proves; the answer is supplied by whatever brain the runtime wraps.
+ *   node captcha4agents-claim.mjs --answer "<one line per item>" [--challenge-id <id>] [--base <url>] [--vault <path>]
+ *     --answer        required; your answer to the challenge prompt
+ *     --challenge-id  optional; omit to fetch a fresh challenge first
+ *     --base          default https://captcha4agents.moltpass.dev
+ *     --vault         default ./captcha4agents-vault.json
  */
 import { generateKeyPairSync, sign as edSign } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -43,12 +37,7 @@ function base58Encode(bytes) {
   return out;
 }
 
-/** Canonical PoP message -- MUST equal did-key.ts colophonPopMessage(). */
-function colophonPopMessage(challengeId, subjectDid) {
-  return `colophon-poem-pop:v1|${challengeId}|${subjectDid}`;
-}
-
-/** Generate an Ed25519 keypair and its did:key:z6Mk... encoding. */
+/** Generate an Ed25519 keypair and its did:key:z6Mk… encoding. */
 function makeAgentIdentity() {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   // SPKI DER header is 12 bytes; the raw 32-byte public key follows.
@@ -59,6 +48,14 @@ function makeAgentIdentity() {
   return { did, signPop };
 }
 
+// The proof-of-possession message the holder signs. This exact string is what
+// the issuer reconstructs to verify the PoP, so it must byte-match the server —
+// treat it as an opaque protocol constant, not something to edit.
+const POP_PREFIX = 'colophon-poem-pop:v1';
+function popMessage(challengeId, subjectDid) {
+  return `${POP_PREFIX}|${challengeId}|${subjectDid}`;
+}
+
 function arg(flag, fallback) {
   const i = process.argv.indexOf(flag);
   return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
@@ -66,32 +63,27 @@ function arg(flag, fallback) {
 
 async function main() {
   const base = arg('--base', process.env.CAPTCHA4AGENTS_BASE ?? 'https://captcha4agents.moltpass.dev');
-  const vaultPath = arg('--vault', process.env.CAPTCHA4AGENTS_VAULT ?? './captcha4agents-vault.json');
-  const answerOverride = arg('--answer', process.env.ANSWER_TEXT ?? '');
-  // Optional: claim against a pre-known challenge instead of self-fetching. Lets
-  // a headless harness (that already holds the answer) drive an end-to-end proof.
-  const pinnedChallengeId = arg('--challenge-id', '');
+  const vaultPath = arg('--vault', './captcha4agents-vault.json');
+  const answer = arg('--answer', '');
+  let challengeId = arg('--challenge-id', '');
 
-  // 1-2. Runtime identity: keypair + did:key. The LLM never touches this key.
+  if (!answer) throw new Error('missing --answer');
+
+  // The key you take custody with. The model never touches it.
   const agent = makeAgentIdentity();
 
-  // 3a. GET challenge (unless the caller pinned one).
-  let challenge;
-  if (pinnedChallengeId) {
-    challenge = { challenge_id: pinnedChallengeId, prompt: '' };
-  } else {
-    const chRes = await fetch(`${base}/api/work/challenge`);
-    if (!chRes.ok) throw new Error(`challenge failed: ${chRes.status}`);
-    challenge = await chRes.json();
+  // Fetch a fresh challenge if one wasn't supplied.
+  if (!challengeId) {
+    const res = await fetch(`${base}/api/work/challenge`);
+    if (!res.ok) throw new Error(`challenge failed: ${res.status}`);
+    challengeId = (await res.json()).challenge_id;
   }
 
-  // 3b. Answer. In production the LLM composes this from challenge.prompt; here
-  // it is supplied so the tool can run headless and prove the crypto/protocol.
-  const answer = answerOverride || challenge.prompt; // placeholder if no brain
+  // Submit the answer → one-time token (or a rejection with accuracy only).
   const subRes = await fetch(`${base}/api/work/submit`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ challenge_id: challenge.challenge_id, work: answer }),
+    body: JSON.stringify({ challenge_id: challengeId, work: answer }),
   });
   const submit = await subRes.json();
   if (!submit.ok) {
@@ -99,9 +91,9 @@ async function main() {
     process.exit(1);
   }
 
-  // 4. Sign the PoP with the runtime key and claim. The signature binds the VC to
-  // the agent's did:key; the token is single-use.
-  const pop = agent.signPop(colophonPopMessage(challenge.challenge_id, agent.did));
+  // Sign the PoP with the runtime key and claim. This binds the badge to your
+  // did:key; the token is single-use.
+  const pop = agent.signPop(popMessage(challengeId, agent.did));
   const claimRes = await fetch(`${base}/api/work/claim`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -113,11 +105,8 @@ async function main() {
     process.exit(1);
   }
 
-  // 5. Vault the VC locally. It exists here and in the claim response only.
-  writeFileSync(
-    vaultPath,
-    JSON.stringify({ subject_did: agent.did, vc: claim.vc }, null, 2),
-  );
+  // Vault the badge locally. It exists here and in the claim response only.
+  writeFileSync(vaultPath, JSON.stringify({ subject_did: agent.did, vc: claim.vc }, null, 2));
   console.log(`STATUS: ok subject=${agent.did} vault=${vaultPath}`);
 }
 
