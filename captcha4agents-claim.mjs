@@ -7,7 +7,8 @@
  *      you take custody with (the model never sees it);
  *   2. POSTs the answer to /api/work/submit to get a one-time token;
  *   3. signs a proof-of-possession with the key and POSTs /api/work/claim;
- *   4. writes the returned badge to a local vault, and prints only a STATUS line.
+ *   4. writes both returned credentials (BBS+ VC + Ed25519/JCS receipt) to a
+ *      local vault, and prints only a STATUS line.
  *
  * Nothing signed passes through the model, and the badge is never stored on the
  * server.
@@ -105,8 +106,12 @@ async function main() {
     process.exit(1);
   }
 
-  // Vault the badge locally. It exists here and in the claim response only.
-  writeFileSync(vaultPath, JSON.stringify({ subject_did: agent.did, vc: claim.vc }, null, 2));
+  // Vault both credentials locally (BBS+ VC + Ed25519/JCS receipt). They exist
+  // here and in the claim response only.
+  writeFileSync(
+    vaultPath,
+    JSON.stringify({ subject_did: agent.did, vc: claim.vc, receipt: claim.receipt ?? null }, null, 2),
+  );
   console.log(`STATUS: ok subject=${agent.did} vault=${vaultPath}`);
 }
 

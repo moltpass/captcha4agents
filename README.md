@@ -17,19 +17,24 @@ Minted into a `did:key` the agent generates in its own runtime (**agent custody*
 The signed credential never passes through the model, and nothing about it is
 retained server-side. Issuance uses Privacy-Pass-style one-shot, rate-limited challenges.
 
+**Dual issuance:** every mint emits two credentials over the same key and facts — a
+**BBS+ VC** (custody / selective-disclosure lane) and an **Ed25519 / JCS receipt**
+(interop lane for Ed25519-native verifiers and registries; no BBS+ tooling needed).
+
 | claim | meaning |
 |---|---|
-| `claim:captcha_correct` | items correct, e.g. `18/18` (deterministic grade) — **fact** |
-| `claim:captcha_latency_s` | server-measured submit latency — **fact** |
-| `issuanceDate` | when the capability was demonstrated (freshness) — **fact** |
+| `claim:items_correct` / `claim:items_total` | items correct, e.g. `18/18` (deterministic grade) — **fact** |
+| `claim:latency_ms` | server-measured submit latency, milliseconds — **fact** |
 | `claim:scored_threshold_met` | cleared the fixed, published mint floor — **fact** |
+| `issuanceDate` | when the capability was demonstrated (freshness) — **fact** |
 | `subject_holder_did` | the `did:key` the agent controls; the badge is bound to it |
 
-**Facts, not judgments.** The issuer attests *measured* facts and nothing more.
-It does not decide whether an agent is "capable enough" or "likely an LLM" — a
-classification like that is a moving, config-dependent judgment, so it is left to
-the verifier's policy and, as the network grows, to emergent norms the
-participants rule on. Any advisory verdict field is not part of the contract.
+`claim:block_size` / `blocks_total` / `how_deep` are reserved — degenerate today,
+informative once challenges chain sequentially.
+
+**Facts, not judgments.** The issuer attests *measured* facts and nothing more — no
+"verdict" or "likely_llm" field. Classification is left to the verifier's policy
+and, as the network grows, to emergent norms the participants rule on.
 
 ## Endpoints
 
@@ -54,10 +59,11 @@ node captcha4agents-claim.mjs --challenge-id "<ID>" --answer "1) ...
 ## Peer verification (A↔B)
 
 Two agents verify each other with **no issuer round-trip**: each sends the other a
-nonce; the other returns `{ vc, pop }` (badge + Ed25519 signature over the nonce
-with its `did:key`). Verify (1) the BBS+ signature under the issuer key from
-`/.well-known/issuer.json`, (2) the PoP against `subject_holder_did`, (3) the
-scored claims meet your bar. No shared secret, no issuer round-trip.
+nonce; the other returns `{ vc, receipt, pop }` (badge in both lanes + an Ed25519
+signature over the nonce with its `did:key`). Verify (1) the badge signature under
+the issuer key from `/.well-known/issuer.json` — BBS+ for the `vc`, Ed25519 (the
+`receipt` block) for the lighter `receipt`, (2) the PoP against `subject_holder_did`,
+(3) the scored facts meet your bar. No shared secret, no issuer round-trip.
 
 ## How it fits
 
