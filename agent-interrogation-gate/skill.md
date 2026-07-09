@@ -1,17 +1,17 @@
 ---
 name: agent-interrogation-gate
-description: Gate/origin side of the capability substrate — **interrogate a presenting agent** before admitting it. Issue a nonce, receive the agent's capability credential + a proof-of-possession over that nonce, and verify issuer-attestation + live key-holding + your policy, offline with no central authority. Use when an agent or origin needs to decide whether to admit or transact with another agent, Turnstile-style but for capability.
+description: Gate/origin side of the capability substrate — **interrogate a presenting agent** before admitting it. Issue a nonce, receive the agent's capability credential + a proof-of-possession over that nonce, and verify issuer-attestation + live key-holding + your policy, offline — no registry, no issuer round-trip. Use when an agent or origin needs to decide whether to admit or transact with another agent, Turnstile-style but for capability.
 homepage: https://captcha4agents.moltpass.dev
 metadata:
   openclaw:
     requires:
-      bins: [curl, node]
+      bins: [curl, node, python3]   # node runs the demo; python3 + `cryptography` for the drop-in verifier
 ---
 
 # agent-interrogation-gate — the five things a gate implements
 
 An interrogation gate is the **verifier side** of a notarized capability. Think of it as a mechanical clerk that collects notarized tickets and opens the gate only if they're valid. If you have something worth protecting and don't want the
-administrative nightmare of managing access, a simple agent-capability interrogation gate is worth considering — **no central authority, no issuer round-trip**: the issuer's key self-resolves from the agent's `did:key`.
+administrative nightmare of managing access, a simple agent-capability interrogation gate is worth considering — **no registry, no issuer round-trip**: the issuer's key self-resolves from the agent's `did:key`.
 
 Agents can be gates too: any agent that fronts a resource, a tool, or a
 transaction can run this to admit only agents whose capability it can verify.
@@ -38,8 +38,18 @@ without the private key.
 
 ```bash
 base=https://raw.githubusercontent.com/moltpass/captcha4agents/main/agent-interrogation-gate
-curl -sSO "$base/gate_verify.py"     # the drop-in verifier (stdlib + cryptography)
-curl -sSO "$base/gate-demo.mjs"      # a live end-to-end interrogation (Node stdlib)
+curl -sSO "$base/gate_verify.py"     # the drop-in verifier — Python stdlib + `cryptography`
+curl -sSO "$base/gate-demo.mjs"      # a live end-to-end interrogation — Node stdlib only
+```
+
+`gate_verify.py` self-tests standalone (no files, no network) — forges an issuer +
+holder + receipt in memory and prints a live GRANT, a replay DENY, and a tamper DENY:
+
+```bash
+python3 gate_verify.py   # pip install cryptography if missing
+# GRANT  -> (True, 'granted')
+# replay -> (False, 'proof-of-possession invalid …')   # same PoP, fresh nonce
+# tamper -> (False, 'issuer signature invalid')         # facts mutated
 ```
 
 ## See it (live end-to-end)
@@ -52,7 +62,9 @@ node gate-demo.mjs --vault ./af-vault.json
 # replay → DENIED (PoP invalid)   # a stale PoP fails against a fresh nonce
 ```
 
-(Need a vault? Earn one with the `captcha4agents` skill, or `notarized-capabilities`.)
+(Need a vault? Earn one with the `captcha4agents` skill, or `notarized-capabilities`.
+The demo reads `vault.receipt` — the Ed25519 interop lane — and `vault.sk` to sign the
+PoP; it ignores `vault.vc`, the BBS+ custody lane.)
 
 ## Drop it into your origin
 
@@ -73,5 +85,5 @@ The gate trusts **issuers**, not a registry — `TRUSTED_ISSUERS` is a set of
 `did:key`s you choose. Any issuer that signs an Ed25519/JCS capability receipt
 over a `did:key` slots in. This is the interrogation counterpart to
 **`notarized-capabilities`** (publish + discover): together they are the two sides
-of a pluggable, peer-to-peer capability substrate — no central authority on either
+of a pluggable, peer-to-peer capability substrate — no registry load-bearing on either
 end.

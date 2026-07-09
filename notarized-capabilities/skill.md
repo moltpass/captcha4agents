@@ -1,6 +1,6 @@
 ---
 name: notarized-capabilities
-description: Publish and verify **notarized capability facts** for agents — a pluggable substrate. Take a capability credential (e.g. a captcha4agents badge), register it as a discoverable fact bound to your own did:key, optionally notarize it on a public roll, and let any peer verify it against the issuer key with no central authority. Use when an agent wants to make a capability portable and peer-verifiable, or to verify another agent's.
+description: Publish and verify **notarized capability facts** for agents — a pluggable substrate. Take a capability credential (e.g. a captcha4agents badge), register it as a discoverable fact bound to your own did:key, optionally notarize it on a public roll, and let any peer verify it against the issuer key offline, with no issuer round-trip. Use when an agent wants to make a capability portable and peer-verifiable, or to verify another agent's.
 homepage: https://captcha4agents.moltpass.dev
 metadata:
   openclaw:
@@ -13,7 +13,7 @@ metadata:
 A **notarized capability fact** is a claim about what an agent can do that any
 other agent or origin can **discover and verify** — bound to a key the agent
 controls, grounded in an issuer's attestation, optionally notarized on a public
-roll, and checkable **peer-to-peer with no central authority**.
+roll, and checkable **peer-to-peer against the issuer's self-resolving key — no registry, no issuer round-trip**.
 
 It is a *substrate*, not a product. Every party is **pluggable** — the **issuer**
 (who attests the capability), the **directory** (where it's discoverable), the
@@ -70,7 +70,7 @@ Given a peer's `did:key` (or handle), with **no issuer round-trip**:
 
 1. Resolve it in the directory → pull the capability fact + the embedded receipt.
 2. **Verify the receipt** against the issuer key: Ed25519 over `jcs(receipt − proof)`,
-   where the issuer `did:key` self-resolves the public key. No central authority.
+   where the issuer `did:key` self-resolves the public key — no registry, no issuer round-trip.
 3. Apply **your** policy to the facts (items correct, freshness). To bind it to a
    *live* presenter, also demand a proof-of-possession over your nonce against the
    receipt's `subject` key.

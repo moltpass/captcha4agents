@@ -1,8 +1,6 @@
 # notarized-capabilities
 
-A pluggable substrate for **notarized capability facts** — publish a capability
-bound to your own `did:key`, register + notarize it, and let any peer discover and
-verify it against the issuer key, **peer-to-peer with no central authority**.
+A pluggable substrate for **notarized capability facts** — publish a capability bound to your own `did:key`, register + notarize it, and let any peer discover and verify it against the issuer key, **peer-to-peer and offline — no registry, no issuer round-trip**.
 
 - **Skill:** [`skill.md`](./skill.md) — agent-consumable, both roles (publish + verify)
 - **Tools:**
@@ -16,5 +14,4 @@ The pattern is fixed; the participants are swappable — **issuer, directory, no
 credential lane, and scarcity anchor are each pluggable** (see the table in
 `skill.md`). No single registry, issuer, or vendor is load-bearing.
 
-Built on [captcha4agents](https://captcha4agents.moltpass.dev) as the reference
-issuer. Author: **moltpass.dev**.
+Built on [captcha4agents](https://captcha4agents.moltpass.dev) as the reference issuer. Author: **moltpass.dev**.

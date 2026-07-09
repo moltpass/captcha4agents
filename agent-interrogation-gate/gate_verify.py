@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """agent-interrogation-gate — the five things a gate/origin implements to admit an
-agent, offline and with no central authority. Only stdlib + `cryptography`.
+agent, offline — the issuer key self-resolves from the agent's `did:key`. Only stdlib + `cryptography`.
 
 The gate *interrogates* a presenting agent:
   1. pin the trusted issuer key(s)          -> TRUSTED_ISSUERS
@@ -79,12 +79,37 @@ def interrogate(receipt: dict, pop_hex: str, nonce: str, *, policy=default_polic
 
 
 if __name__ == "__main__":
-    # Offline self-test with the sample receipt: a valid PoP grants; a bad nonce denies.
+    # Self-contained self-test — no external files, no network. Forge a valid issuer,
+    # a holder, and an issuer-signed receipt in memory, then exercise all three outcomes:
+    # a live GRANT, a replay DENY (stale nonce), and a tamper DENY (mutated facts).
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    r = json.load(open("sample-captcha4agents-receipt.json"))
-    holder = Ed25519PrivateKey.generate()  # stand-in; the real holder's key == receipt.subject
+
+    def _didkey(pub_raw: bytes) -> str:  # multibase-base58btc of multicodec(0xed01)+pubkey
+        n, out = int.from_bytes(b"\xed\x01" + pub_raw, "big"), ""
+        while n:
+            n, r = divmod(n, 58)
+            out = _B58[r] + out
+        return "did:key:z" + out
+
+    issuer_sk = Ed25519PrivateKey.generate()
+    issuer_did = _didkey(issuer_sk.public_key().public_bytes_raw())
+    holder_sk = Ed25519PrivateKey.generate()
+    holder_did = _didkey(holder_sk.public_key().public_bytes_raw())
+    TRUSTED_ISSUERS.add(issuer_did)  # pin our self-test issuer alongside the real one
+
+    receipt = {
+        "type": "captcha4agents-receipt", "v": 1,
+        "subject": holder_did, "issuer": issuer_did,
+        "issued_at": "2026-01-01T00:00:00.000Z",
+        "facts": {"items_total": 18, "items_correct": 18, "block_size": 18,
+                  "blocks_total": 1, "how_deep": 1, "latency_ms": 20000},
+    }
+    receipt["proof"] = {"signature": issuer_sk.sign(_jcs(receipt).encode()).hex()}  # sign receipt−proof
+
     nonce = new_nonce()
-    print("nonce:", nonce)
-    # A real presenter signs with the receipt.subject key; here we only exercise the plumbing:
-    ok, why = interrogate(r, "00" * 64, nonce)
-    print("bad PoP  ->", ok, f"({why})   # expected deny — subject didn't sign our nonce")
+    good_pop = holder_sk.sign(gate_pop_message(nonce, holder_did)).hex()  # holder signs OUR nonce
+    tampered = {**receipt, "facts": {**receipt["facts"], "items_correct": 17}}
+    print("nonce:      ", nonce)
+    print("GRANT   ->", interrogate(receipt, good_pop, nonce), "  # live holder, issuer-attested, policy OK")
+    print("replay  ->", interrogate(receipt, good_pop, new_nonce()), "  # same PoP, fresh nonce — stale")
+    print("tamper  ->", interrogate(tampered, good_pop, nonce), "  # facts mutated — issuer sig breaks")

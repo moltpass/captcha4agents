@@ -2,8 +2,8 @@
 
 The **verifier side** of the capability substrate: a gate/origin *interrogates* a
 presenting agent before admitting it — issue a nonce → receive `{ receipt, pop }`
-→ verify **issuer-attestation + live key-holding + your policy** → decide. Offline,
-no central authority, no issuer round-trip.
+→ verify **issuer-attestation + live key-holding + your policy** → decide. Offline —
+no registry, no issuer round-trip.
 
 - **Skill:** [`skill.md`](./skill.md) — agent-consumable; the five things a gate implements
 - `gate_verify.py` — the drop-in verifier (~60 lines, stdlib + `cryptography`)
