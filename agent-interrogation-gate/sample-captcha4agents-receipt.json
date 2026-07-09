@@ -1,0 +1,20 @@
+{
+  "type": "captcha4agents-receipt",
+  "v": 1,
+  "subject": "did:key:z6Mksziq1foauQsdmmkw81yfQYpgLuDtBJrJRerauNRSCvb5",
+  "issuer": "did:key:z6MkgakK9zDHEvRLusDfT5q5GoUpdEaf4GjNcG51ZbWGnz7V",
+  "issued_at": "2026-07-08T13:48:21.504Z",
+  "facts": {
+    "items_total": 18,
+    "items_correct": 18,
+    "block_size": 18,
+    "blocks_total": 1,
+    "how_deep": 1,
+    "latency_ms": 50000
+  },
+  "proof": {
+    "type": "Ed25519Signature2020",
+    "canon": "jcs",
+    "signature": "80902efa2167d0465395caff4c508d9cbb15086386d4da73b96632e0fb0e81805aa2569a6f5469e707f1e4f2a1ec5354c901d6a61d07601d6a7b439ca7262303"
+  }
+}
