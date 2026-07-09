@@ -1,0 +1,4 @@
+# The agent vault holds a PRIVATE KEY — never commit it. Same for any key material.
+af-vault.json
+*vault*.json
+*.pem
